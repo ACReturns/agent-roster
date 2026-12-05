@@ -13,6 +13,37 @@ const ids = atom({ plugin: 'agent-roster', key: 'ids' } as const, {} as ClawdIds
 
 type Agent = { name: string; description: string }
 
+// Claude Code's working spinner: the same glyphs it cycles through while a
+// turn runs, played forward then back, in Claude's orange.
+const SPINNER_GLYPHS = ['·', '✢', '✳', '✶', '✻', '✽']
+const SPINNER_FRAME_MS = 120
+const SPINNER_COLOR = '#d77757'
+
+// Desktop, VS Code and mobile draw an unvalued Progress as "Running…" text
+// with no glyph, so there the spinner is drawn as an SVG whose frames take
+// turns being visible via CSS.
+function spinnerSvgSource(): string {
+  const frames = [...SPINNER_GLYPHS, ...SPINNER_GLYPHS.slice().reverse()]
+  const cycle = frames.length * SPINNER_FRAME_MS
+  const slice = 100 / frames.length
+  const style =
+    `text{opacity:0;animation:spin-frame ${cycle}ms linear infinite}` +
+    `@keyframes spin-frame{0%,${slice.toFixed(3)}%{opacity:1}${(slice + 0.001).toFixed(3)}%,100%{opacity:0}}`
+  const texts = frames
+    .map((glyph, i) => {
+      const delay = i * SPINNER_FRAME_MS - cycle
+      return (
+        `<text x="8" y="12.5" text-anchor="middle" font-size="15" fill="${SPINNER_COLOR}" ` +
+        `font-family="'Segoe UI Symbol','Apple Symbols','Noto Sans Symbols 2',sans-serif" ` +
+        `style="animation-delay:${delay}ms">${glyph}</text>`
+      )
+    })
+    .join('')
+  return `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><style>${style}</style>${texts}</svg>`
+}
+
+const SPINNER_SVG_SOURCE = spinnerSvgSource()
+
 function truncate(text: string, max: number): string {
   return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text
 }
@@ -114,6 +145,28 @@ export const register: Register = on => {
     const { Box, Text, Button, Progress } = resolved as any
     const agents = await loadAgents($)
 
+    // The terminal's Progress with no value is its real spinner; elsewhere it
+    // is only words, so draw the glyph ourselves beside a bold name.
+    const renderHeader = (agent: Agent) => {
+      if (e.surface === 'terminal') {
+        return <Progress key={`spinner-${agent.name}`} label={agent.name} color={SPINNER_COLOR} />
+      }
+      const { Svg } = resolved as any
+      return (
+        <Box flexDirection="row">
+          <Svg
+            key={`spinner-${agent.name}`}
+            source={SPINNER_SVG_SOURCE}
+            alt="working"
+            width={16}
+            height={16}
+          />
+          <Text> </Text>
+          <Text bold>{agent.name}</Text>
+        </Box>
+      )
+    }
+
     return (
       <Box flexDirection="column">
         <Text bold>Clawd Agent Roster {'—'} {agents.length} agents</Text>
@@ -127,9 +180,7 @@ export const register: Register = on => {
             <Box flexDirection="column" key={agent.name}>
               <Box flexDirection="row">
                 <Box flexDirection="column">
-                  {/* No value: the surface draws its own running indicator,
-                      the same animated spinner Claude Code shows while working. */}
-                  <Progress key={`spinner-${agent.name}`} label={agent.name} />
+                  {renderHeader(agent)}
                   <Box flexDirection="row">
                     <Text dimColor>{truncate(agent.description, 72)} </Text>
                     <Button
