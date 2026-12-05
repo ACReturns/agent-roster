@@ -3,7 +3,8 @@
 A Claude Code mod that opens a pane listing every subagent defined under
 `~/.claude/agents/*.md` on your machine: each one's name, its description
 (read from the file's frontmatter), and a customizable **Clawd identifier**
-badge, drawn alongside a small orange pixel-art crab sprite.
+badge. Each agent is marked with the same animated spinner Claude Code
+shows on its own progress indicator.
 
 ## What it does
 
